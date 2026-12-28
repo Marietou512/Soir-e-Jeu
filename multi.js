@@ -22,10 +22,10 @@ const say=p=>{Object.assign(A,p);send({a:A});live()};
 const arbiter=()=>seat===Math.min(...here());
 const gains=(sc)=>{const o=[...new Set(S.pl.map(i=>sc[i]).filter(v=>v!==null&&v>-1e9))].sort((a,b)=>b-a),g=[0,0,0,0];S.pl.forEach(i=>{const k=o.indexOf(sc[i]);if(k>=0)g[i]=[3,2,1,0][k]});return g};
 // nouvel état pour toutes
-const go=(k,ph,x={},g)=>{const Z=(S?.Z||Q.Z()).map((z,i)=>z+(g?.[i]||0));take({e:(S?.e||0)+1,id:Math.random().toString(36).slice(2,8),k,ph,x:g?{...x,g}:x,Z,pl:ph==='res'||ph==='vote'||x.keep?S.pl:here()})};
+const go=(k,ph,x={},g)=>{const Z=Q.Z();take({e:(S?.e||0)+1,id:Math.random().toString(36).slice(2,8),k,ph,x:g?{...x,g,rid:S.id}:x,Z,pl:ph==='res'||ph==='vote'||x.keep?S.pl:here()})};
 const okSt=s=>s&&typeof s==='object'&&Number.isInteger(s.e)&&typeof s.id==='string'&&(s.k==='salon'||Object.hasOwn(M,s.k))&&['play','vote','res'].includes(s.ph)&&s.x&&typeof s.x==='object'&&Array.isArray(s.Z)&&s.Z.length===4&&s.Z.every(Number.isFinite)&&Array.isArray(s.pl)&&s.pl.length<5&&s.pl.every(i=>[0,1,2,3].includes(i));
 const newer=s=>!S||s.e>S.e||(s.e===S.e&&s.id>S.id);
-const take=s=>{const old=S;S=s;A={e:s.e};t0=now();ended=0;send({st:S,a:A});Q.setZ([...s.Z]);try{enter(old)}catch(e){console.error(e)}};
+const take=s=>{const old=S;S=s;A={e:s.e};t0=now();ended=0;send({st:S,a:A});credit(s);try{enter(old)}catch(e){console.error(e)}};
 
 // bandeau des joueuses
 const strip=()=>`<div id="mp">${S.pl.map(i=>`<div style="--k:${COL[i]}"><b>${esc(nm(i))}${i===seat?' (toi)':''}</b><span id="mp${i}"></span></div>`).join('')}</div>`;
@@ -122,15 +122,36 @@ const live=()=>{if(!on||!S||seat===null)return;try{if(S.k==='salon')return sal()
 const loop=()=>{if(!on||!S||seat===null||S.k==='salon'||S.ph!=='play')return;const m=M[S.k];if($('cb')&&m.dur<1e8)$('cb').style.width=Math.max(0,100-el()/m.dur*100)+'%';if(['course','bombe'].includes(S.k)&&S.pl.includes(seat))live();
 if(S.pl.includes(seat)&&(arbiter()||m.any?.())){let o=0;try{o=m.over()||el()>m.dur+(arbiter()?0:1500)}catch{}if(o&&el()>300){const[x,g,ph]=m.end();go(S.k,ph||'res',x,g)}}};
 const peers=({peers:l})=>{if(!on)return;P={};let best=null;for(const p of l){if(p.kind!=='viewer'||p.sameTab)continue;const d=p.presence||{};if([0,1,2,3].includes(d.s)){if(d.s!==seat)P[d.s]=d;if(typeof d.nm==='string'&&d.nm.trim()&&d.s!==seat)Q.setN(d.s,d.nm.trim().slice(0,14))}if(okSt(d.st)&&(!best||d.st.e>best.e||d.st.e===best.e&&d.st.id>best.id))best=d.st}
-if(best&&newer(best)){if(seat===null){S=best;Q.setZ([...best.Z]);sal()}else take(JSON.parse(JSON.stringify(best)))}else if(S&&seat!==null)live();else sal()};
+if(best&&newer(best)){if(seat===null){S=best;credit(best);sal()}else take(JSON.parse(JSON.stringify(best)))}else if(S&&seat!==null)live();else sal()};
 const BROKERS=window.SQ_BROKERS||['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'],MQTT='https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js';
 const outside=()=>!window.claude?.use;
 const loadMqtt=()=>window.mqtt?Promise.resolve():new Promise((ok,no)=>{const e=document.createElement('script');e.src=MQTT;e.onload=ok;e.onerror=no;document.head.append(e)});
 // chiffrement avec une clé tirée de l'adresse : les serveurs publics ne voient que des octets
 const vault=async()=>{const T=new TextEncoder,room='soiree-a-quatre|'+(location.host||'local')+'|'+(new URLSearchParams(location.search).get('salon')||'').toLowerCase(),h=async t=>new Uint8Array(await crypto.subtle.digest('SHA-256',T.encode(t))),key=await crypto.subtle.importKey('raw',await h('cle|'+room),'AES-GCM',false,['encrypt','decrypt']);
 return{topic:'sq4/'+[...(await h('sujet|'+room)).slice(0,12)].map(b=>b.toString(16).padStart(2,'0')).join(''),seal:async o=>{const iv=crypto.getRandomValues(new Uint8Array(12)),c=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,T.encode(JSON.stringify(o)))),m=new Uint8Array(12+c.length);m.set(iv);m.set(c,12);return m},open:async m=>JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:m.slice(0,12)},key,m.slice(12))))}};
-// transport : fusionne room et db, une seule voie suffit
+let W0=null;const wire=()=>W0??=(async()=>{await loadMqtt();const box=await vault();return{box,net:BROKERS.map(u=>{const c=window.mqtt.connect(u,{clientId:'sq'+Math.random().toString(36).slice(2,14),clean:true,reconnectPeriod:2500,connectTimeout:9000,keepalive:25});c.setMaxListeners?.(50);c.on('error',e=>diag.net=e?.message||'erreur');return c})}})().catch(e=>{W0=null;throw e});
 let diag={};
+
+// score commun : un registre { r: numéro de remise à zéro, v: { clé: [points × 4] } }.
+// Chaque gain a sa clé, donc fusionner deux registres ne compte jamais deux fois le même point.
+const SC={r:0,v:{}},rid=()=>Math.random().toString(36).slice(2,10),okL=l=>l&&typeof l==='object'&&Number.isFinite(l.r)&&l.v&&typeof l.v==='object';
+const clean=a=>Array.isArray(a)&&a.length===4?a.map(n=>Math.max(0,Math.min(500,Math.round(num(n))))):null;
+const canon=l=>JSON.stringify([l.r,Object.keys(l.v).sort().map(k=>[k,l.v[k]])]);
+let pushL=()=>{},synced=false;
+const total=()=>Object.values(SC.v).reduce((t,a)=>t.map((n,i)=>n+a[i]),[0,0,0,0]);
+const keep=()=>{try{localStorage.setItem('sq-led',JSON.stringify(SC))}catch{}const t=total();if(t.join()!==Q.Z().join())Q.setZ(t)};
+const absorb=l=>{if(!okL(l)||l.r<SC.r)return;if(l.r>SC.r){SC.r=l.r;SC.v={}}for(const k of Object.keys(l.v).slice(0,3000)){const a=clean(l.v[k]);if(a&&/^[a-z0-9]{1,24}$/i.test(k))SC.v[k]=SC.v[k]?a.map((n,i)=>Math.max(n,SC.v[k][i])):a}keep()};
+const credit=s=>{const g=clean(s?.x?.g),k=str(s?.x?.rid,20);if(!g||!/^[a-z0-9]+$/i.test(k)||SC.v['m'+k]||!g.some(Boolean))return;SC.v['m'+k]=g;keep();pushL()};
+{let l=null;try{l=JSON.parse(localStorage.getItem('sq-led'))}catch{}if(okL(l))absorb(l);else{const z=clean(Q.Z());if(z?.some(Boolean))SC.v.base=z;keep()}}
+Q.onPts=(l,n)=>{const g=[0,0,0,0];l.forEach(i=>g[i]+=n);SC.v['s'+rid()]=g;keep();pushL()};
+Q.onReset=()=>{SC.r=Math.max(Date.now(),SC.r+1);SC.v={};keep();pushL()};
+const mark=()=>{const e=$('syn');if(e)e.textContent=synced?'Scores partagés avec tous vos appareils':'Hors ligne : scores de cet appareil, partagés au retour de la connexion'};
+(async()=>{const e=$('syn');if(e)e.textContent='Connexion au score commun…';setTimeout(mark,9000);
+if(outside()){try{const{box,net}=await wire(),T=box.topic+'-score',ready=new Set;const pub=async()=>{const m=await box.seal(SC);ready.forEach(c=>c.connected&&c.publish(T,m,{qos:1,retain:true}))};pushL=()=>pub().catch(()=>{});
+net.forEach(c=>{let got='';const sub=()=>c.subscribe(T,{qos:1},er=>{if(er)return;setTimeout(()=>{if(!c.connected)return;ready.add(c);synced=true;mark();if(got!==canon(SC))pushL()},1300)});c.on('connect',sub);if(c.connected)sub();c.on('close',()=>{ready.delete(c);synced=ready.size>0;mark()});c.on('message',async(t,m)=>{if(t!==T)return;try{const l=await box.open(new Uint8Array(m));if(!okL(l))return;got=canon(l);absorb(l);if(ready.has(c)&&canon(SC)!==got)pushL()}catch{}})})}catch{mark()}}
+else{let db=null;try{db=await window.claude.use('db')}catch{}if(!db)return mark();const doc=db.doc('score/main');let busy=false,again=false,open=false;pushL=async()=>{if(!open)return;if(busy){again=true;return}busy=true;try{await doc.set(JSON.parse(JSON.stringify(SC)))}catch{}busy=false;if(again){again=false;pushL()}};
+doc.onSnapshot(q=>{if(q.metadata.fromCache)return;open=synced=true;mark();const l=q.data();if(okL(l))absorb(l);if(!q.metadata.hasPendingWrites&&(!okL(l)?Object.keys(SC.v).length:canon(l)!==canon(SC)))pushL()},()=>{open=synced=false;mark()})}})();
+// transport : fusionne room et db, une seule voie suffit
 const connect=(onList,onState,onDead)=>{let mine={},rm=null,db=null,doc=null,dbUp=false,roomL=[],dbL=[],off=[],dead=false,busy=false,dirty=false,last=0,wait=2,net=[],box=null,far={};
 let pid;try{pid=sessionStorage.getItem('sq-pid');if(!pid){pid='p'+Math.random().toString(36).slice(2,12);sessionStorage.setItem('sq-pid',pid)}}catch{pid='p'+Math.random().toString(36).slice(2,12)}
 const seen={};const up=()=>!!(rm?.connected()||dbUp||net.some(c=>c.connected));
@@ -142,8 +163,8 @@ const use=async n=>{try{if(!window.claude?.use){diag[n]='absent';return null}con
 const say2=o=>box.seal(o).then(m=>{for(const c of net)if(c.connected)c.publish(box.topic+'/'+pid,m,{qos:0})});
 const hear=async(t,m)=>{const id=t.split('/').pop();if(id===pid||dead)return;try{const o=await box.open(new Uint8Array(m));if(!Number.isFinite(o.n)||far[id]&&o.n<=far[id].n)return;const isNew=!far[id]||far[id].gone;far[id]={n:o.n,d:o.d,at:Date.now(),gone:!o.d};if(isNew&&o.d)dirty=true;alive()}catch{}};
 const alive=()=>{const n=Date.now();roomL=Object.values(far).filter(f=>!f.gone&&n-f.at<9000&&f.d&&typeof f.d==='object').map(f=>f.d);merge()};
-if(outside())(async()=>{try{await loadMqtt();box=await vault();if(dead)return;net=BROKERS.map(u=>{const c=window.mqtt.connect(u,{clientId:'sq'+Math.random().toString(36).slice(2,14),clean:true,reconnectPeriod:2500,connectTimeout:9000,keepalive:25});c.on('connect',()=>{c.subscribe(box.topic+'/+',{qos:0},()=>{dirty=true;onState()})});c.on('message',hear);c.on('error',e=>diag.net=e?.message||'erreur');c.on('close',onState);return c});wait=0;
-let l=0,b=false;const iv=setInterval(async()=>{alive();const n=Date.now();if(b||mine.s==null||!up()||!(dirty&&n-l>90)&&n-l<2500)return;b=true;dirty=false;l=n;try{await say2({n,d:mine})}catch{}b=false},45);off.push(()=>{clearInterval(iv);const cs=net;say2({n:Date.now()+1,d:null}).catch(()=>{}).finally(()=>setTimeout(()=>cs.forEach(c=>c.end(true)),200))})}catch(e){diag.net=e?.message||'bibliothèque bloquée';wait=0;check()}})();
+if(outside())(async()=>{try{const w=await wire();if(dead)return;box=w.box;net=w.net;net.forEach(c=>{const T=box.topic+'/+',sub=()=>c.subscribe(T,{qos:0},()=>{dirty=true;onState()}),msg=(t,m)=>{if(t.startsWith(box.topic+'/'))hear(t,m)};c.on('connect',sub);c.on('message',msg);c.on('close',onState);if(c.connected)sub();off.push(()=>{c.removeListener('connect',sub);c.removeListener('message',msg);c.removeListener('close',onState);if(c.connected)c.unsubscribe(T)})});wait=0;
+let l=0,b=false;const iv=setInterval(async()=>{alive();const n=Date.now();if(b||mine.s==null||!up()||!(dirty&&n-l>90)&&n-l<2500)return;b=true;dirty=false;l=n;try{await say2({n,d:mine})}catch{}b=false},45);off.push(()=>{clearInterval(iv);say2({n:Date.now()+1,d:null}).catch(()=>{})})}catch(e){diag.net=e?.message||'bibliothèque bloquée';wait=0;check()}})();
 else use('room').then(x=>{wait--;if(dead)return;if(x){rm=x;off.push(x.onPeers(({peers})=>{roomL=peers.filter(p=>p.kind==='viewer'&&!p.sameTab).map(p=>p.presence||{});merge()},dropRoom),x.onConnection(onState,()=>{}));x.presence(mine).catch(()=>{})}check()});
 if(!outside())use('db').then(x=>{wait--;if(dead)return;if(x){db=x;try{doc=x.doc('live/'+pid);off.push(x.collection('live').onSnapshot(q=>{if(!q.metadata.fromCache)dbUp=true;dbL=q.docs.map(d=>({id:d.id,v:d.data()}));merge();onState()},dropDb))}catch(e){dropDb(e)}}check()});
 const pump=setInterval(async()=>{const n=Date.now();if(outside())return;merge();if(!db||!doc||busy||mine.s==null)return;if(!(dirty&&n-last>(rm?.connected()?900:280))&&n-last<8000)return;busy=true;dirty=false;last=n;try{await doc.set({d:JSON.parse(JSON.stringify(mine)),t:n});diag.write='ok'}catch(e){diag.write=e?.code||'erreur';if(e?.code!=='invalid_argument')dirty=true;else if(!rm?.connected()){ro=true;onState()}}busy=false},140);

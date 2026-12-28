@@ -32,9 +32,9 @@ button,input{font:inherit;color:inherit}button{border:0;cursor:pointer;min-heigh
 #ftw{background:var(--ink);color:#fff}#ft{padding-block:26px 40px}
 </style>
 <div id="hero"><h1 aria-label="Soirée à quatre"><span aria-hidden="true">Soirée</span> <span aria-hidden="true">à quatre</span></h1><div id="stage"><svg id="path" viewBox="-28 0 1056 400" role="img" aria-label="Parcours de quarante cases"></svg></div><div class="w" id="cta"><p>Dix-sept jeux, sur un PC ou sur vos téléphones. Chaque point fait grimper ton pion. La première à l’étoile choisit les gages.</p><div class="row" id="ctb"><button class="b l" id="live">Chacune son téléphone</button><button class="b c" id="rnd">Lancer les dés</button></div></div></div>
-<div id="plw"><div class="w" id="pl"></div></div>
+<div id="plw"><div class="w" id="pl"></div><p class="w" id="syn" role="status" style="color:#fff;font-size:14px;font-weight:700;padding-bottom:14px"></p></div>
 <div id="games"><div class="w"><h2>On joue à quoi ?</h2><div class="row" id="fl"><button class="b on" data-f="">Tous les jeux</button><button class="b" data-f="p">Ensemble sur le PC</button><button class="b" data-f="c">Mot caché</button></div><p id="fd0" style="margin-top:14px;font-weight:700;max-width:70ch"></p><div id="gg"></div></div></div>
-<div id="ftw"><div class="w row" id="ft"><p style="flex:1 1 260px">Écrivez vos prénoms dans les quatre cases de couleur. Les scores restent enregistrés sur cet appareil.</p><button class="b l" id="rst">Remettre les pions au départ</button></div></div>
+<div id="ftw"><div class="w row" id="ft"><p style="flex:1 1 260px">Écrivez vos prénoms dans les quatre cases de couleur. Les scores sont partagés entre tous vos appareils ouverts sur cette adresse.</p><button class="b l" id="rst">Remettre les pions au départ</button></div></div>
 </main>
 <style>
 #g{position:fixed;inset:0;background:var(--c);display:flex;flex-direction:column;overflow:hidden;animation:rev .55s cubic-bezier(.5,0,.2,1)}@keyframes rev{from{clip-path:circle(0 at var(--x,50%) var(--y,50%))}to{clip-path:circle(150% at var(--x,50%) var(--y,50%))}}#gh{display:flex;align-items:center;gap:10px;padding:10px max(3vw,14px)}#gh h2{flex:1;font-size:clamp(22px,3vw,34px)}#gh button{background:#fff;border-radius:99px;padding:8px 18px;font-weight:800}
@@ -72,7 +72,7 @@ $('path').innerHTML=`<path d="M62 352H938Q990 352 990 302T938 252H62Q10 252 10 2
 const board=()=>{Z.forEach((z,i)=>{let[x,y]=z?pos(Math.min(z,END)-1):[62,352];const same=Z.map((v,j)=>j).filter(j=>Z[j]===z),k=same.indexOf(i);$('pw'+i).style.transform=`translate(${x+(k-(same.length-1)/2)*24}px,${y+4}px)`;$('sc'+i).textContent=z});wake()};let wake=()=>{},roll=null;
 $('pl').innerHTML=COL.map((c,i)=>`<div style="--c:${c}"><input id="n${i}" maxlength="14" aria-label="Prénom ${i+1}" autocomplete="off"><b id="sc${i}">0</b></div>`).join('');
 COL.forEach((_,i)=>{$('n'+i).value=N[i];$('n'+i).onfocus=e=>e.target.select();$('n'+i).oninput=e=>{N[i]=e.target.value;put('n',N)}});
-const pts=(l,n=1,say)=>{l=[].concat(l);l.forEach(i=>Z[i]+=n);put('z',Z);board();const w=l.find(i=>Z[i]>=END&&Z[i]-n<END);toast(w!==undefined?`${nm(w)} atteint la case 40 : à elle de choisir les gages !`:say||`${l.map(nm).join(', ')} : +${n}`);beep(880,.25)};
+const pts=(l,n=1,say)=>{l=[].concat(l);l.forEach(i=>Z[i]+=n);put('z',Z);board();window.SQ?.onPts?.(l,n);const w=l.find(i=>Z[i]>=END&&Z[i]-n<END);toast(w!==undefined?`${nm(w)} atteint la case 40 : à elle de choisir les gages !`:say||`${l.map(nm).join(', ')} : +${n}`);beep(880,.25)};
 
 // outils de jeu
 let clk,cur;const stop=()=>{clearInterval(clk);clearTimeout(clk);clk=0};
@@ -174,7 +174,7 @@ $('fl').onclick=e=>{const b=e.target.closest('button');if(!b)return;ff=b.dataset
 const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;let ho;const open=k=>{const m=M.find(x=>x[0]===k);stop();cur=k;$('g').style.setProperty('--c',m[3]);$('gt').textContent=m[1];clearTimeout(ho);ho=setTimeout(()=>$('home').hidden=true,calm?0:560);$('g').hidden=false;G[k]()};
 const home=()=>{stop();keyf=null;$('g').hidden=true;$('gb').innerHTML='';clearTimeout(ho);$('home').hidden=false;board();if(cur)scrollTo(0,0)};
 $('gg').onclick=e=>{const b=e.target.closest('button');if(b){$('g').style.setProperty('--x',e.clientX+'px');$('g').style.setProperty('--y',e.clientY+'px');open(b.dataset.g)}};$('quit').onclick=home;let busy=0;const dice=()=>{if(busy)return;busy=1;const a=1+R(6),b=1+R(6),m=M[1+((a-1)*6+b-1)%(M.length-1)];const end=()=>{toast(`${a} et ${b} : ${m[1]} !`);beep(880,.25);setTimeout(()=>{busy=0;$('g').style.setProperty('--x','50%');$('g').style.setProperty('--y','60%');open(m[0])},calm?300:1100)};roll?roll(a,b,end):end()};$('rnd').onclick=dice;
-$('rst').onclick=()=>{const b=$('rst');if(b.dataset.s){Z=[0,0,0,0];put('z',Z);board();delete b.dataset.s;b.textContent='Remettre les pions au départ';toast('Nouvelle partie')}else{b.dataset.s=1;b.textContent='Confirmer la remise à zéro'}};
+$('rst').onclick=()=>{const b=$('rst');if(b.dataset.s){Z=[0,0,0,0];put('z',Z);board();window.SQ?.onReset?.();delete b.dataset.s;b.textContent='Remettre les pions au départ';toast('Nouvelle partie')}else{b.dataset.s=1;b.textContent='Confirmer la remise à zéro'}};
 window.SQ={hid,QS,$,esc,N,COL,nm,R,mix,ui,btn,card,beep,boom,toast,IC,QU,TP,BA,BO,DE,PA,stop,unlock,
 pull:(k,a)=>pull('m'+k,a.map((_,i)=>i)),Z:()=>[...Z],setZ:z=>{Z=z;put('z',Z);board()},setN:(i,v)=>{if(N[i]===v)return;N[i]=v;put('n',N);if(document.activeElement!==$('n'+i))$('n'+i).value=v},
 show:(t,c)=>{stop();cur='';clearTimeout(ho);$('g').style.setProperty('--c',c);$('gt').textContent=t;$('home').hidden=true;$('g').hidden=false},hide:()=>{$('quit').textContent='Quitter';$('quit').onclick=home;home()}};
